@@ -5,6 +5,7 @@ import (
 
 	"github.com/AlecAivazis/survey/v2"
 	"github.com/MakeNowJust/heredoc"
+	"github.com/pelletier/go-toml"
 	"github.com/spf13/cobra"
 
 	"github.com/axiomhq/cli/internal/client"
@@ -118,7 +119,7 @@ func AsksForSetup(f *Factory, loginCmd *cobra.Command) RunFunc {
 		} else if !ok {
 			// Write default config file to prevent this message from showing up
 			// again.
-			if err := f.Config.Write(); err != nil {
+			if err := config.Update(cmd.Context(), f.Config.ConfigFilePath, func(*toml.Tree) error { return nil }); err != nil {
 				return err
 			}
 			return execTemplateSilent(f.IO, intialSetupSkippedMsgTmpl, nil)

@@ -11,6 +11,7 @@ import (
 	"github.com/AlecAivazis/survey/v2"
 	"github.com/MakeNowJust/heredoc"
 	"github.com/axiomhq/axiom-go/axiom"
+	"github.com/pelletier/go-toml"
 	"github.com/pkg/browser"
 	"github.com/spf13/cobra"
 
@@ -358,6 +359,7 @@ func runLogin(ctx context.Context, opts *loginOptions) error {
 	// If a deployment with the alias exists in the config, we ask the user if
 	// he wants to overwrite it, if "--force" is not set. When not running
 	// interactively, we abort and return, not overwriting anything.
+	overwriteAllowed := opts.Force
 	if _, ok := opts.Config.Deployments[opts.Alias]; ok && !opts.Force {
 		if !opts.IO.IsInteractive() {
 			return fmt.Errorf("deployment with alias %q already configured, overwrite with '-f|--force' flag", opts.Alias)
@@ -369,6 +371,7 @@ func runLogin(ctx context.Context, opts *loginOptions) error {
 		} else if !overwrite {
 			return cmdutil.ErrSilent
 		}
+		overwriteAllowed = true
 	}
 
 	axiomClient, err := client.New(ctx, opts.apiURL, opts.Token, opts.OrganizationID, "", "", opts.Config.Insecure)
@@ -403,14 +406,27 @@ func runLogin(ctx context.Context, opts *loginOptions) error {
 		}
 	}
 
+	if err := config.Update(ctx, opts.Config.ConfigFilePath, func(tree *toml.Tree) error {
+		if tree.HasPath([]string{deploymentsKey, opts.Alias}) && !overwriteAllowed {
+			return fmt.Errorf("deployment %q already exists; retry with --force to overwrite it", opts.Alias)
+		}
+		entry, err := toml.TreeFromMap(map[string]any{
+			"url": opts.apiURL, "token": opts.Token, "org_id": opts.OrganizationID,
+		})
+		if err != nil {
+			return err
+		}
+		tree.SetPath([]string{deploymentsKey, opts.Alias}, entry)
+		tree.Set("active_deployment", opts.Alias)
+		return nil
+	}); err != nil {
+		return err
+	}
 	opts.Config.ActiveDeployment = opts.Alias
 	opts.Config.Deployments[opts.Alias] = config.Deployment{
-		URL:            opts.apiURL,
-		Token:          opts.Token,
-		OrganizationID: opts.OrganizationID,
+		URL: opts.apiURL, Token: opts.Token, OrganizationID: opts.OrganizationID,
 	}
-
-	return opts.Config.Write()
+	return nil
 }
 
 func firstSubDomain(s string) string {

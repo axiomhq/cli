@@ -1,10 +1,14 @@
 package config
 
 import (
+	"fmt"
+
 	"github.com/MakeNowJust/heredoc"
+	"github.com/pelletier/go-toml"
 	"github.com/spf13/cobra"
 
 	"github.com/axiomhq/cli/internal/cmdutil"
+	"github.com/axiomhq/cli/internal/config"
 )
 
 func newSetCmd(f *cmdutil.Factory) *cobra.Command {
@@ -27,12 +31,15 @@ func newSetCmd(f *cmdutil.Factory) *cobra.Command {
 			$ axiom config set "deployments.axiom-eu-west-1" "https://axiom.eu-west-1.aws.com" -C /etc/axiom/cli.toml
 		`),
 
-		RunE: func(_ *cobra.Command, args []string) error {
-			return f.Config.Set(args[0], args[1])
-		},
-
-		PostRunE: func(*cobra.Command, []string) error {
-			return f.Config.Write()
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return config.Update(cmd.Context(), f.Config.ConfigFilePath, func(tree *toml.Tree) error {
+				if !tree.Has(args[0]) {
+					return fmt.Errorf("got no key %q", args[0])
+				}
+				tree.Set(args[0], args[1])
+				var stored config.Config
+				return tree.Unmarshal(&stored)
+			})
 		},
 	}
 

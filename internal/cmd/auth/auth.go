@@ -12,6 +12,8 @@ import (
 	"github.com/axiomhq/cli/internal/config"
 )
 
+const deploymentsKey = "deployments"
+
 var errTokenNotPiped = errors.New("pipe the token to stdin when stdout is not a terminal")
 
 // NewCmd creates and returns the auth command.
