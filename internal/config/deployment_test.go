@@ -15,7 +15,7 @@ import (
 	"github.com/axiomhq/cli/internal/config"
 )
 
-func TestAddDeploymentPreservesStoredConfig(t *testing.T) {
+func TestAddDeploymentPreservesConcurrentSaves(t *testing.T) {
 	for _, tc := range []struct{ name, prefix, extra, active string }{
 		{name: "implicit default", active: "existing"},
 		{name: "explicit default", prefix: "active_deployment = 'other'\n", extra: "[deployments.other]\ntoken = 'xapt-other'\n", active: "other"},
@@ -26,56 +26,41 @@ func TestAddDeploymentPreservesStoredConfig(t *testing.T) {
 			require.NoError(t, os.WriteFile(filename, []byte(tc.prefix+existing+tc.extra), 0o600))
 			t.Setenv("AXIOM_DEPLOYMENT", "ignore-env-default")
 			t.Setenv("AXIOM_TOKEN", "ignore-env-token")
-			dep := config.Deployment{URL: "https://api.axiom.co", Token: "xaat-new", OrganizationID: "new-org", ClaimURL: "https://app.axiom.co/claim", ExpiresAt: "2027-01-02T12:00:00Z"}
-			require.NoError(t, config.AddDeployment(context.Background(), filename, "new.org", dep))
+			const count = 8
+			want := make(map[string]config.Deployment, count)
+			start := make(chan struct{})
+			errs := make(chan error, count)
+			var wg sync.WaitGroup
+			for i := range count {
+				alias := fmt.Sprintf("new.org-%d", i)
+				dep := config.Deployment{URL: "https://api.axiom.co", Token: "xaat-" + alias, OrganizationID: alias, ClaimURL: "https://app.axiom.co/claim", ExpiresAt: "2027-01-02T12:00:00Z"}
+				want[alias] = dep
+				wg.Go(func() {
+					<-start
+					errs <- config.AddDeployment(context.Background(), filename, alias, dep)
+				})
+			}
+			close(start)
+			wg.Wait()
+			close(errs)
+			for err := range errs {
+				require.NoError(t, err)
+			}
 			tree, err := toml.LoadFile(filename)
 			require.NoError(t, err)
 			require.Equal(t, tc.active, tree.Get("active_deployment"))
 			require.Equal(t, true, tree.Get("future_setting"))
 			require.Equal(t, "preserve-me", tree.Get("deployments.existing.future_field"))
-			require.Equal(t, "xapt-existing", tree.Get("deployments.existing.token"))
-			require.Equal(t, dep.Token, tree.GetPath([]string{"deployments", "new.org", "token"}))
-
 			var cfg config.Config
 			require.NoError(t, tree.Unmarshal(&cfg))
-			require.Equal(t, dep, cfg.Deployments["new.org"])
+			require.Equal(t, "xapt-existing", cfg.Deployments["existing"].Token)
+			delete(cfg.Deployments, "existing")
 			if tc.extra != "" {
 				require.Equal(t, "xapt-other", cfg.Deployments["other"].Token)
+				delete(cfg.Deployments, "other")
 			}
+			require.Equal(t, want, cfg.Deployments)
 		})
-	}
-}
-
-func TestAddDeploymentConcurrentSaves(t *testing.T) {
-	filename := filepath.Join(t.TempDir(), "config.toml")
-	require.NoError(t, os.WriteFile(filename, []byte("[deployments.existing]\ntoken = 'xapt-existing'\n"), 0o600))
-	const count = 8
-	start := make(chan struct{})
-	errs := make(chan error, count)
-	var wg sync.WaitGroup
-	for i := range count {
-		wg.Go(func() {
-			<-start
-			alias := fmt.Sprintf("org-%d", i)
-			errs <- config.AddDeployment(context.Background(), filename, alias, config.Deployment{Token: "xaat-" + alias})
-		})
-	}
-	close(start)
-	wg.Wait()
-	close(errs)
-	for err := range errs {
-		require.NoError(t, err)
-	}
-	tree, err := toml.LoadFile(filename)
-	require.NoError(t, err)
-	var cfg config.Config
-	require.NoError(t, tree.Unmarshal(&cfg))
-	require.Len(t, cfg.Deployments, count+1)
-	require.Equal(t, "existing", cfg.ActiveDeployment)
-	require.Equal(t, "xapt-existing", cfg.Deployments["existing"].Token)
-	for i := range count {
-		alias := fmt.Sprintf("org-%d", i)
-		require.Equal(t, "xaat-"+alias, cfg.Deployments[alias].Token)
 	}
 }
 
