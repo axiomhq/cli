@@ -410,9 +410,13 @@ func runLogin(ctx context.Context, opts *loginOptions) error {
 		if tree.HasPath([]string{deploymentsKey, opts.Alias}) && !overwriteAllowed {
 			return fmt.Errorf("deployment %q already exists; retry with --force to overwrite it", opts.Alias)
 		}
-		entry, err := toml.TreeFromMap(map[string]any{
-			"url": opts.apiURL, "token": opts.Token, "org_id": opts.OrganizationID,
+		data, err := toml.Marshal(config.Deployment{
+			URL: opts.apiURL, Token: opts.Token, OrganizationID: opts.OrganizationID,
 		})
+		if err != nil {
+			return err
+		}
+		entry, err := toml.LoadBytes(data)
 		if err != nil {
 			return err
 		}
