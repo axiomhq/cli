@@ -106,6 +106,7 @@ func runUpdateToken(ctx context.Context, opts *updateTokenOptions) error {
 
 	// A requirement for this command to execute is the presence of an active
 	// deployment, so no need to check for existence.
+	alias := opts.Config.ActiveDeployment
 	activeDeployment, _ := opts.Config.GetActiveDeployment()
 
 	axiomClient, err := client.New(ctx, activeDeployment.URL, opts.Token, activeDeployment.OrganizationID, "", "", opts.Config.Insecure)
@@ -123,6 +124,7 @@ func runUpdateToken(ctx context.Context, opts *updateTokenOptions) error {
 
 	stop()
 
+	var confirmation string
 	if opts.IO.IsStderrTTY() {
 		cs := opts.IO.ColorScheme()
 
@@ -132,20 +134,32 @@ func runUpdateToken(ctx context.Context, opts *updateTokenOptions) error {
 				return err
 			}
 
-			fmt.Fprintf(opts.IO.ErrOut(), "%s Logged in to organization %s as %s\n",
+			confirmation = fmt.Sprintf("%s Logged in to organization %s as %s\n",
 				cs.SuccessIcon(), cs.Bold(organization.Name), cs.Bold(user.Name))
 		} else {
-			fmt.Fprintf(opts.IO.ErrOut(), "%s Logged in to organization %s %s\n",
+			confirmation = fmt.Sprintf("%s Logged in to organization %s %s\n",
 				cs.SuccessIcon(), cs.Bold(activeDeployment.OrganizationID), cs.Red(cs.Bold("(ingestion/query only!)")))
 		}
 	}
 
-	return config.Update(ctx, opts.Config.ConfigFilePath, func(tree *toml.Tree) error {
-		alias := opts.Config.ActiveDeployment
+	if err := config.Update(ctx, opts.Config.ConfigFilePath, func(tree *toml.Tree) error {
 		if !tree.HasPath([]string{deploymentsKey, alias}) {
 			return fmt.Errorf("deployment %q no longer exists", alias)
 		}
+		var stored config.Config
+		if err := tree.Unmarshal(&stored); err != nil {
+			return err
+		}
+		current := stored.Deployments[alias]
+		// NOTE: validation only applies to the destination and organization used for that request.
+		if strings.ReplaceAll(current.URL, "cloud.", "api.") != activeDeployment.URL || current.OrganizationID != activeDeployment.OrganizationID {
+			return fmt.Errorf("deployment %q no longer matches the validated configuration; retry with its saved configuration", alias)
+		}
 		tree.SetPath([]string{deploymentsKey, alias, "token"}, opts.Token)
 		return nil
-	})
+	}); err != nil {
+		return err
+	}
+	fmt.Fprint(opts.IO.ErrOut(), confirmation)
+	return nil
 }
