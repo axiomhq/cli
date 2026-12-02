@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"testing"
 
@@ -27,18 +26,8 @@ func TestLoginPreservesConcurrentDeployment(t *testing.T) {
 	filename := filepath.Join(t.TempDir(), "config.toml")
 	stale := &config.Config{ConfigFilePath: filename, Deployments: map[string]config.Deployment{}}
 	require.NoError(t, config.AddDeployment(context.Background(), filename, "new-org", config.Deployment{Token: "xaat-new"}))
-	input, err := os.CreateTemp(t.TempDir(), "stdin")
-	require.NoError(t, err)
-	defer input.Close()
-	_, err = input.WriteString("xapt-login\n")
-	require.NoError(t, err)
-	_, err = input.Seek(0, 0)
-	require.NoError(t, err)
-	previousStdin := os.Stdin
-	os.Stdin = input
-	defer func() { os.Stdin = previousStdin }()
 	opts := &loginOptions{
-		Factory: &cmdutil.Factory{Config: stale, IO: terminal.NewIO()},
+		Factory: &cmdutil.Factory{Config: stale, IO: terminal.TestIOWithInput("xapt-login\n")},
 		Alias:   "existing", OrganizationID: "existing-org", apiURL: server.URL,
 	}
 	require.NoError(t, runLogin(context.Background(), opts))

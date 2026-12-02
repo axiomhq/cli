@@ -268,8 +268,13 @@ func isTerminal(f *os.File) bool {
 
 // TestIO returns an IO which does not read or write to any real outputs.
 func TestIO() *IO {
+	return TestIOWithInput("")
+}
+
+// TestIOWithInput returns test IO that reads the supplied input.
+func TestIOWithInput(input string) *IO {
 	return &IO{
-		in:      io.NopCloser(strings.NewReader("")),
+		in:      io.NopCloser(strings.NewReader(input)),
 		out:     io.Discard,
 		errOut:  io.Discard,
 		origOut: io.Discard,

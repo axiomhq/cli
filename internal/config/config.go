@@ -184,19 +184,7 @@ func (c *Config) Get(key string) (string, error) {
 	return val, nil
 }
 
-// Set the string value at the given key. Existing values are overwritten. The
-// key must exist in the configuration.
-func (c *Config) Set(key, value string) error {
-	if !c.tree.Has(key) {
-		return fmt.Errorf("got no key %q", key)
-	}
-
-	c.tree.Set(key, value)
-
-	return c.tree.Unmarshal(c)
-}
-
-// Keys which are valid arguments to Get() and Set().
+// Keys returns configuration keys for command completion.
 func (c *Config) Keys() []string {
 	res := make([]string, 0, len(c.Deployments)*6+1) // 6 fields for each deployment plus the "active_deployment" one.
 	res = append(res, "active_deployment")
