@@ -8,6 +8,7 @@ import (
 
 	"github.com/AlecAivazis/survey/v2"
 	"github.com/MakeNowJust/heredoc"
+	"github.com/pelletier/go-toml"
 	"github.com/spf13/cobra"
 
 	"github.com/axiomhq/cli/internal/client"
@@ -139,11 +140,12 @@ func runUpdateToken(ctx context.Context, opts *updateTokenOptions) error {
 		}
 	}
 
-	opts.Config.Deployments[opts.Config.ActiveDeployment] = config.Deployment{
-		URL:            activeDeployment.URL,
-		Token:          opts.Token,
-		OrganizationID: activeDeployment.OrganizationID,
-	}
-
-	return opts.Config.Write()
+	return config.Update(ctx, opts.Config.ConfigFilePath, func(tree *toml.Tree) error {
+		alias := opts.Config.ActiveDeployment
+		if !tree.HasPath([]string{deploymentsKey, alias}) {
+			return fmt.Errorf("deployment %q no longer exists", alias)
+		}
+		tree.SetPath([]string{deploymentsKey, alias, "token"}, opts.Token)
+		return nil
+	})
 }

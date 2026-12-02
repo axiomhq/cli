@@ -1,13 +1,16 @@
 package auth
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/AlecAivazis/survey/v2"
 	"github.com/MakeNowJust/heredoc"
+	"github.com/pelletier/go-toml"
 	"github.com/spf13/cobra"
 
 	"github.com/axiomhq/cli/internal/cmdutil"
+	"github.com/axiomhq/cli/internal/config"
 	"github.com/axiomhq/cli/pkg/surveyext"
 )
 
@@ -49,7 +52,7 @@ func newLogoutCmd(f *cmdutil.Factory) *cobra.Command {
 			cmdutil.NeedsValidDeployment(f, &opts.Alias),
 		),
 
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			if opts.Alias == "" {
 				options := opts.Config.DeploymentAliases()
 				if err := survey.AskOne(&survey.Select{
@@ -61,7 +64,7 @@ func newLogoutCmd(f *cmdutil.Factory) *cobra.Command {
 				}
 			}
 
-			return runLogout(opts)
+			return runLogout(cmd.Context(), opts)
 		},
 	}
 
@@ -76,7 +79,7 @@ func newLogoutCmd(f *cmdutil.Factory) *cobra.Command {
 	return cmd
 }
 
-func runLogout(opts *logoutOptions) error {
+func runLogout(ctx context.Context, opts *logoutOptions) error {
 	// Logging out must be forced if not running interactively.
 	if !opts.IO.IsInteractive() && !opts.Force {
 		return cmdutil.ErrSilent
@@ -91,9 +94,16 @@ func runLogout(opts *logoutOptions) error {
 		}
 	}
 
-	delete(opts.Config.Deployments, opts.Alias)
-	if opts.Config.ActiveDeployment == opts.Alias {
-		opts.Config.ActiveDeployment = ""
+	if err := config.Update(ctx, opts.Config.ConfigFilePath, func(tree *toml.Tree) error {
+		if tree.Get("active_deployment") == opts.Alias {
+			tree.Set("active_deployment", "")
+		}
+		if !tree.HasPath([]string{deploymentsKey, opts.Alias}) {
+			return nil
+		}
+		return tree.DeletePath([]string{deploymentsKey, opts.Alias})
+	}); err != nil {
+		return err
 	}
 
 	if opts.IO.IsStdoutTTY() {
@@ -102,5 +112,5 @@ func runLogout(opts *logoutOptions) error {
 			cs.SuccessIcon(), cs.Bold(opts.Alias))
 	}
 
-	return opts.Config.Write()
+	return nil
 }

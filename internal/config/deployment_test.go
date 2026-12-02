@@ -44,7 +44,10 @@ func TestAddDeploymentPreservesStoredConfig(t *testing.T) {
 			if tc.extra != "" {
 				require.Equal(t, "xapt-other", cfg.Deployments["other"].Token)
 			}
-			require.NoError(t, cfg.Write())
+			require.NoError(t, config.Update(context.Background(), filename, func(tree *toml.Tree) error {
+				tree.Set("active_deployment", "new.org")
+				return nil
+			}))
 			tree, err = toml.LoadFile(filename)
 			require.NoError(t, err)
 			require.Equal(t, dep.ClaimURL, tree.GetPath([]string{"deployments", "new.org", "claim_url"}))

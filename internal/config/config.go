@@ -212,35 +212,6 @@ func (c *Config) Keys() []string {
 	return res
 }
 
-// Write the configuration to its configuration file on disk. If it doesn't
-// exist, it is created. The file is written with mode 0o600 so the embedded
-// per-deployment tokens are not exposed to other local users.
-func (c *Config) Write() error {
-	f, err := os.OpenFile(c.ConfigFilePath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-
-	if err = os.Chmod(c.ConfigFilePath, 0o600); err != nil {
-		return err
-	}
-
-	// HINT(lukasmalkmus): Rewrite old config files that were talking to
-	// cloud.axiom.co or similar deployments.
-	for k, deployment := range c.Deployments {
-		newURL := strings.ReplaceAll(deployment.URL, "cloud.", "api.")
-		deployment.URL = newURL
-		c.Deployments[k] = deployment
-	}
-
-	if err = toml.NewEncoder(f).Order(toml.OrderPreserve).Encode(c); err != nil {
-		return err
-	}
-
-	return f.Sync()
-}
-
 // IsEmpty returns true if the configuration does not contain any non-zero
 // values for its user configurable fields.
 func (c *Config) IsEmpty() bool {

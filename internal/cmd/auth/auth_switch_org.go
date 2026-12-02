@@ -9,6 +9,7 @@ import (
 	"github.com/AlecAivazis/survey/v2"
 	"github.com/MakeNowJust/heredoc"
 	"github.com/axiomhq/axiom-go/axiom"
+	"github.com/pelletier/go-toml"
 	"github.com/spf13/cobra"
 
 	"github.com/axiomhq/cli/internal/client"
@@ -93,13 +94,14 @@ func newSwitchOrgCmd(f *cmdutil.Factory) *cobra.Command {
 				return err
 			}
 
-			f.Config.Deployments[f.Config.ActiveDeployment] = config.Deployment{
-				URL:            activeDeployment.URL,
-				Token:          activeDeployment.Token,
-				OrganizationID: orgID,
-			}
-
-			if err := f.Config.Write(); err != nil {
+			if err := config.Update(cmd.Context(), f.Config.ConfigFilePath, func(tree *toml.Tree) error {
+				alias := f.Config.ActiveDeployment
+				if !tree.HasPath([]string{deploymentsKey, alias}) {
+					return fmt.Errorf("deployment %q no longer exists", alias)
+				}
+				tree.SetPath([]string{deploymentsKey, alias, "org_id"}, orgID)
+				return nil
+			}); err != nil {
 				return err
 			}
 

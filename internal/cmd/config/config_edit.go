@@ -11,10 +11,12 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/axiomhq/cli/internal/cmdutil"
+	"github.com/axiomhq/cli/internal/config"
 )
 
 func newEditCmd(f *cmdutil.Factory) *cobra.Command {
 	var content string
+	var original []byte
 
 	cmd := &cobra.Command{
 		Use:   "edit",
@@ -43,6 +45,7 @@ func newEditCmd(f *cmdutil.Factory) *cobra.Command {
 				return err
 			}
 			content = string(b)
+			original = b
 
 			return f.Close()
 		},
@@ -61,23 +64,8 @@ func newEditCmd(f *cmdutil.Factory) *cobra.Command {
 			}, &content, f.IO.SurveyIO())
 		},
 
-		PostRunE: func(*cobra.Command, []string) error {
-			path := f.Config.ConfigFilePath
-			f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
-			if err != nil {
-				return err
-			}
-			defer f.Close()
-
-			if err = os.Chmod(path, 0o600); err != nil {
-				return err
-			}
-
-			if _, err = f.WriteString(content); err != nil {
-				return err
-			}
-
-			return f.Sync()
+		PostRunE: func(cmd *cobra.Command, _ []string) error {
+			return config.Replace(cmd.Context(), f.Config.ConfigFilePath, original, []byte(content))
 		},
 	}
 

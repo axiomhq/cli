@@ -1,11 +1,14 @@
 package config_test
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/pelletier/go-toml"
 
 	"github.com/stretchr/testify/suite"
 
@@ -58,29 +61,27 @@ func (s *TestConfigSuite) TestLoad() {
 	s.Len(cfg.Deployments, 3)
 }
 
-// TestWriteFileMode pins the file mode of the on-disk configuration file at
+// TestUpdateFileMode pins the file mode of the on-disk configuration file at
 // 0o600 so the embedded per-deployment tokens are not exposed to other local
 // users. Covers both a freshly created file and a pre-existing wider-mode file
 // left behind by older CLI versions.
-func TestWriteFileMode(t *testing.T) {
+func TestUpdateFileMode(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Unix file mode semantics do not apply on Windows")
 	}
 
-	newConfig := func(path string) *config.Config {
-		return &config.Config{
-			ActiveDeployment: "test",
-			ConfigFilePath:   path,
-			Deployments: map[string]config.Deployment{
-				"test": {URL: "https://api.axiom.co", Token: "xaat-secret"},
-			},
-		}
+	writeConfig := func(path string) error {
+		return config.Update(context.Background(), path, func(tree *toml.Tree) error {
+			tree.Set("active_deployment", "test")
+			tree.SetPath([]string{"deployments", "test", "token"}, "xaat-secret")
+			return nil
+		})
 	}
 
 	t.Run("new file", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), ".axiom.toml")
-		if err := newConfig(path).Write(); err != nil {
-			t.Fatalf("Write: %v", err)
+		if err := writeConfig(path); err != nil {
+			t.Fatalf("Update: %v", err)
 		}
 		info, err := os.Stat(path)
 		if err != nil {
@@ -99,8 +100,8 @@ func TestWriteFileMode(t *testing.T) {
 		if err := os.Chmod(path, 0o644); err != nil {
 			t.Fatalf("seed chmod: %v", err)
 		}
-		if err := newConfig(path).Write(); err != nil {
-			t.Fatalf("Write: %v", err)
+		if err := writeConfig(path); err != nil {
+			t.Fatalf("Update: %v", err)
 		}
 		info, err := os.Stat(path)
 		if err != nil {
