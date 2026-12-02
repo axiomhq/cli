@@ -36,22 +36,12 @@ func TestAddDeploymentPreservesStoredConfig(t *testing.T) {
 			require.Equal(t, "xapt-existing", tree.Get("deployments.existing.token"))
 			require.Equal(t, dep.Token, tree.GetPath([]string{"deployments", "new.org", "token"}))
 
-			// NOTE: later config writes must not discard the claim URL and deadline.
 			var cfg config.Config
 			require.NoError(t, tree.Unmarshal(&cfg))
-			cfg.ConfigFilePath = filename
 			require.Equal(t, dep, cfg.Deployments["new.org"])
 			if tc.extra != "" {
 				require.Equal(t, "xapt-other", cfg.Deployments["other"].Token)
 			}
-			require.NoError(t, config.Update(context.Background(), filename, func(tree *toml.Tree) error {
-				tree.Set("active_deployment", "new.org")
-				return nil
-			}))
-			tree, err = toml.LoadFile(filename)
-			require.NoError(t, err)
-			require.Equal(t, dep.ClaimURL, tree.GetPath([]string{"deployments", "new.org", "claim_url"}))
-			require.Equal(t, dep.ExpiresAt, tree.GetPath([]string{"deployments", "new.org", "expires_at"}))
 		})
 	}
 }

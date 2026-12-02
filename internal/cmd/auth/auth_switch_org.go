@@ -82,6 +82,7 @@ func newSwitchOrgCmd(f *cmdutil.Factory) *cobra.Command {
 
 			// A requirement for this command to execute is the presence of an
 			// active deployment, so no need to check for existence.
+			alias := f.Config.ActiveDeployment
 			activeDeployment, _ := f.Config.GetActiveDeployment()
 
 			client, err := client.New(cmd.Context(), activeDeployment.URL, activeDeployment.Token, orgID, "", "", f.Config.Insecure)
@@ -95,9 +96,17 @@ func newSwitchOrgCmd(f *cmdutil.Factory) *cobra.Command {
 			}
 
 			if err := config.Update(cmd.Context(), f.Config.ConfigFilePath, func(tree *toml.Tree) error {
-				alias := f.Config.ActiveDeployment
 				if !tree.HasPath([]string{deploymentsKey, alias}) {
 					return fmt.Errorf("deployment %q no longer exists", alias)
+				}
+				var stored config.Config
+				if err := tree.Unmarshal(&stored); err != nil {
+					return err
+				}
+				current := stored.Deployments[alias]
+				// NOTE: organization access was checked with this destination and credential.
+				if strings.ReplaceAll(current.URL, "cloud.", "api.") != activeDeployment.URL || current.Token != activeDeployment.Token {
+					return fmt.Errorf("deployment %q no longer matches the validated configuration; retry with its saved configuration", alias)
 				}
 				tree.SetPath([]string{deploymentsKey, alias, "org_id"}, orgID)
 				return nil
