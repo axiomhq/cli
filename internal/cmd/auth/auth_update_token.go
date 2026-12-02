@@ -8,7 +8,6 @@ import (
 
 	"github.com/AlecAivazis/survey/v2"
 	"github.com/MakeNowJust/heredoc"
-	"github.com/pelletier/go-toml"
 	"github.com/spf13/cobra"
 
 	"github.com/axiomhq/cli/internal/client"
@@ -142,22 +141,7 @@ func runUpdateToken(ctx context.Context, opts *updateTokenOptions) error {
 		}
 	}
 
-	if err := config.Update(ctx, opts.Config.ConfigFilePath, func(tree *toml.Tree) error {
-		if !tree.HasPath([]string{deploymentsKey, alias}) {
-			return fmt.Errorf("deployment %q no longer exists", alias)
-		}
-		var stored config.Config
-		if err := tree.Unmarshal(&stored); err != nil {
-			return err
-		}
-		current := stored.Deployments[alias]
-		// NOTE: validation only applies to the destination and organization used for that request.
-		if strings.ReplaceAll(current.URL, "cloud.", "api.") != activeDeployment.URL || current.OrganizationID != activeDeployment.OrganizationID {
-			return fmt.Errorf("deployment %q no longer matches the validated configuration; retry with its saved configuration", alias)
-		}
-		tree.SetPath([]string{deploymentsKey, alias, "token"}, opts.Token)
-		return nil
-	}); err != nil {
+	if err := config.SetDeploymentToken(ctx, opts.Config.ConfigFilePath, alias, activeDeployment, opts.Token); err != nil {
 		return err
 	}
 	fmt.Fprint(opts.IO.ErrOut(), confirmation)

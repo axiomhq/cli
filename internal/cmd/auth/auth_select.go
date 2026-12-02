@@ -5,7 +5,6 @@ import (
 
 	"github.com/AlecAivazis/survey/v2"
 	"github.com/MakeNowJust/heredoc"
-	"github.com/pelletier/go-toml"
 	"github.com/spf13/cobra"
 
 	"github.com/axiomhq/cli/internal/cmdutil"
@@ -54,13 +53,7 @@ func newSelectCmd(f *cmdutil.Factory) *cobra.Command {
 				}
 			}
 
-			if err := config.Update(cmd.Context(), f.Config.ConfigFilePath, func(tree *toml.Tree) error {
-				if !tree.HasPath([]string{deploymentsKey, activeDeployment}) {
-					return fmt.Errorf("deployment %q no longer exists", activeDeployment)
-				}
-				tree.Set("active_deployment", activeDeployment)
-				return nil
-			}); err != nil {
+			if err := config.SelectDeployment(cmd.Context(), f.Config.ConfigFilePath, activeDeployment); err != nil {
 				return err
 			}
 

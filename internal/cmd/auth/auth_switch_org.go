@@ -9,7 +9,6 @@ import (
 	"github.com/AlecAivazis/survey/v2"
 	"github.com/MakeNowJust/heredoc"
 	"github.com/axiomhq/axiom-go/axiom"
-	"github.com/pelletier/go-toml"
 	"github.com/spf13/cobra"
 
 	"github.com/axiomhq/cli/internal/client"
@@ -95,22 +94,7 @@ func newSwitchOrgCmd(f *cmdutil.Factory) *cobra.Command {
 				return err
 			}
 
-			if err := config.Update(cmd.Context(), f.Config.ConfigFilePath, func(tree *toml.Tree) error {
-				if !tree.HasPath([]string{deploymentsKey, alias}) {
-					return fmt.Errorf("deployment %q no longer exists", alias)
-				}
-				var stored config.Config
-				if err := tree.Unmarshal(&stored); err != nil {
-					return err
-				}
-				current := stored.Deployments[alias]
-				// NOTE: organization access was checked with this destination and credential.
-				if strings.ReplaceAll(current.URL, "cloud.", "api.") != activeDeployment.URL || current.Token != activeDeployment.Token {
-					return fmt.Errorf("deployment %q no longer matches the validated configuration; retry with its saved configuration", alias)
-				}
-				tree.SetPath([]string{deploymentsKey, alias, "org_id"}, orgID)
-				return nil
-			}); err != nil {
+			if err := config.SetDeploymentOrganization(cmd.Context(), f.Config.ConfigFilePath, alias, activeDeployment, orgID); err != nil {
 				return err
 			}
 
