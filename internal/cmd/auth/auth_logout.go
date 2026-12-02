@@ -6,7 +6,6 @@ import (
 
 	"github.com/AlecAivazis/survey/v2"
 	"github.com/MakeNowJust/heredoc"
-	"github.com/pelletier/go-toml"
 	"github.com/spf13/cobra"
 
 	"github.com/axiomhq/cli/internal/cmdutil"
@@ -94,15 +93,7 @@ func runLogout(ctx context.Context, opts *logoutOptions) error {
 		}
 	}
 
-	if err := config.Update(ctx, opts.Config.ConfigFilePath, func(tree *toml.Tree) error {
-		if tree.Get("active_deployment") == opts.Alias {
-			tree.Set("active_deployment", "")
-		}
-		if !tree.HasPath([]string{deploymentsKey, opts.Alias}) {
-			return nil
-		}
-		return tree.DeletePath([]string{deploymentsKey, opts.Alias})
-	}); err != nil {
+	if err := config.RemoveDeployment(ctx, opts.Config.ConfigFilePath, opts.Alias); err != nil {
 		return err
 	}
 

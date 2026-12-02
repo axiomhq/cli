@@ -11,7 +11,6 @@ import (
 	"github.com/AlecAivazis/survey/v2"
 	"github.com/MakeNowJust/heredoc"
 	"github.com/axiomhq/axiom-go/axiom"
-	"github.com/pelletier/go-toml"
 	"github.com/pkg/browser"
 	"github.com/spf13/cobra"
 
@@ -406,30 +405,12 @@ func runLogin(ctx context.Context, opts *loginOptions) error {
 		}
 	}
 
-	if err := config.Update(ctx, opts.Config.ConfigFilePath, func(tree *toml.Tree) error {
-		if tree.HasPath([]string{deploymentsKey, opts.Alias}) && !overwriteAllowed {
-			return fmt.Errorf("deployment %q already exists; retry with --force to overwrite it", opts.Alias)
-		}
-		data, err := toml.Marshal(config.Deployment{
-			URL: opts.apiURL, Token: opts.Token, OrganizationID: opts.OrganizationID,
-		})
-		if err != nil {
-			return err
-		}
-		entry, err := toml.LoadBytes(data)
-		if err != nil {
-			return err
-		}
-		tree.SetPath([]string{deploymentsKey, opts.Alias}, entry)
-		tree.Set("active_deployment", opts.Alias)
-		return nil
-	}); err != nil {
+	deployment := config.Deployment{URL: opts.apiURL, Token: opts.Token, OrganizationID: opts.OrganizationID}
+	if err := config.SaveAndSelectDeployment(ctx, opts.Config.ConfigFilePath, opts.Alias, deployment, overwriteAllowed); err != nil {
 		return err
 	}
 	opts.Config.ActiveDeployment = opts.Alias
-	opts.Config.Deployments[opts.Alias] = config.Deployment{
-		URL: opts.apiURL, Token: opts.Token, OrganizationID: opts.OrganizationID,
-	}
+	opts.Config.Deployments[opts.Alias] = deployment
 	return nil
 }
 
