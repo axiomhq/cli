@@ -104,9 +104,9 @@ func runCreate(cmd *cobra.Command, f *cmdutil.Factory, opts createOptions) error
 	if err != nil {
 		return fmt.Errorf("cannot prepare credential storage: %w", err)
 	}
-	defer recovery.Close()
 	keepRecovery := false
 	defer func() {
+		_ = recovery.Close()
 		if !keepRecovery {
 			_ = os.Remove(recovery.Name())
 		}
