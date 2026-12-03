@@ -37,7 +37,7 @@ jobs:
           version: ${{ env.GOLANGCI_LINT_VERSION }}
 
   test:
-    name: Test
+    name: ${{ matrix.os == 'ubuntu-latest' && 'Test' || 'Test (windows-latest)' }}
     needs: lint
     strategy:
       matrix:
