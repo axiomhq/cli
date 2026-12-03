@@ -152,7 +152,7 @@ func TestCreateRetainsResponseWhenSaveFails(t *testing.T) {
 	files, globErr := filepath.Glob(filepath.Join(dir, ".axiom-org-*.json"))
 	require.NoError(t, globErr)
 	require.Len(t, files, 1)
-	require.ErrorContains(t, err, files[0])
+	require.ErrorContains(t, err, fmt.Sprintf("%q", files[0]))
 	require.NotContains(t, err.Error(), "xaat-test-secret")
 	response, readErr := os.ReadFile(files[0])
 	require.NoError(t, readErr)
